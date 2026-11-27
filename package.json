@@ -1,10 +1,10 @@
 {
-  "name": "pagina-vendas-diccao",
+  "name": "voz-diccao-infinitepay",
   "version": "1.0.0",
   "private": true,
-  "description": "Página de vendas Voz & Dicção Pro com Checkout Transparente PIX AbacatePay (Vercel)",
+  "description": "Página de vendas Voz & Dicção Pro com Checkout Integrado InfinitePay (Vercel)",
   "scripts": {
-    "dev": "node dev-server.js",
+    "dev": "python dev-server.py",
     "build:css": "powershell -ExecutionPolicy Bypass -File ./build-css.ps1"
   },
   "engines": {

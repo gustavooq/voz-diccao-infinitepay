@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """
 Servidor local de testes para Windows (Python padrão, sem dependências externas).
-Simula localmente as rotas Serverless da Vercel (/api/criar-pix, /api/status-pix, /api/simular-pix),
-conectando na AbacatePay real se ABACATEPAY_API_KEY estiver no arquivo .env, ou usando o
-Modo Sandbox Local automaticamente em localhost para testar todo o fluxo!
+Simula localmente as rotas Serverless da Vercel (/api/criar-checkout, /api/status-checkout,
+/api/webhook-infinitepay), conectando na InfinitePay real se INFINITEPAY_HANDLE /
+INFINITEPAY_API_KEY estiverem no arquivo .env, ou usando Modo Sandbox Local automaticamente!
 """
 
-import base64
 import datetime
-import hashlib
 import http.server
 import json
 import mimetypes
@@ -18,12 +16,11 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-import uuid
 
-PORT = int(os.environ.get("PORT", "3080"))
+PORT = int(os.environ.get("PORT", "3081"))
 SALES_ROOT = os.path.dirname(os.path.abspath(__file__))
 APP_ROOT = os.path.abspath(os.path.join(SALES_ROOT, "..", "app-diccao"))
-ABACATE_BASE = "https://api.abacatepay.com"
+INFINITEPAY_API_BASE = "https://api.checkout.infinitepay.io"
 
 SANDBOX_STORE = {}
 
@@ -48,23 +45,24 @@ load_dotenv()
 
 
 def get_cfg():
-    raw_key = os.environ.get("ABACATEPAY_API_KEY", "").strip()
-    is_placeholder = (not raw_key) or ("coloque_sua_chave_aqui" in raw_key)
-    api_key = "" if is_placeholder else raw_key
-    amount_cents = max(100, int(os.environ.get("PIX_AMOUNT_CENTS", "2700") or "2700"))
-    expires_in = max(120, int(os.environ.get("PIX_EXPIRES_IN", "600") or "600"))
+    handle = os.environ.get("INFINITEPAY_HANDLE", "francisco-gustavo-1z2").strip().lstrip("$")
+    api_key = os.environ.get("INFINITEPAY_API_KEY", "").strip()
+    amount_cents = max(
+        100,
+        int(os.environ.get("PIX_AMOUNT_CENTS") or os.environ.get("AMOUNT_CENTS") or "2700"),
+    )
     access_code = os.environ.get("APP_ACCESS_CODE", "DICCAO21").strip() or "DICCAO21"
     app_url = os.environ.get("APP_URL", "/app-diccao/index.html").strip() or "/app-diccao/index.html"
-    is_local_sandbox = api_key == ""
-    dev_mode = is_local_sandbox or api_key.startswith("abc_dev_")
+    webhook_secret = os.environ.get("WEBHOOK_SECRET", "").strip()
+    is_local_sandbox = (handle == "") and (api_key == "")
     return {
+        "handle": handle,
         "apiKey": api_key,
         "amountCents": amount_cents,
-        "expiresIn": expires_in,
         "accessCode": access_code,
         "appUrl": app_url,
+        "webhookSecret": webhook_secret,
         "isLocalSandbox": is_local_sandbox,
-        "devMode": dev_mode,
     }
 
 
@@ -77,79 +75,42 @@ def is_valid_cpf(val):
     if len(cpf) != 11 or cpf == cpf[0] * 11:
         return False
     s = sum(int(cpf[i]) * (10 - i) for i in range(9))
-    r = (11 - (s % 11))
+    r = 11 - (s % 11)
     if r >= 10:
         r = 0
     if r != int(cpf[9]):
         return False
     s = sum(int(cpf[i]) * (11 - i) for i in range(10))
-    r = (11 - (s % 11))
+    r = 11 - (s % 11)
     if r >= 10:
         r = 0
     return r == int(cpf[10])
 
 
-def format_cpf(val):
-    d = only_digits(val)[:11]
-    return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:11]}" if len(d) == 11 else d
-
-
-def format_phone(val):
+def format_phone_e164(val):
     d = only_digits(val)
-    if len(d) > 11 and d.startswith("55"):
-        d = d[2:]
-    if len(d) == 11:
-        return f"({d[:2]}) {d[2:7]}-{d[7:11]}"
-    if len(d) == 10:
-        return f"({d[:2]}) {d[2:6]}-{d[6:10]}"
-    return d
+    if not d:
+        return ""
+    if d.startswith("55") and len(d) >= 12:
+        return f"+{d}"
+    return f"+55{d}"
 
 
-def build_sandbox_qr_base64(seed):
-    size = 25
-    digest = hashlib.sha256(seed.encode("utf-8")).digest()
-
-    def is_finder(r, c):
-        return (r < 7 and c < 7) or (r < 7 and c >= size - 7) or (r >= size - 7 and c < 7)
-
-    def finder_bit(r, c, top, left):
-        lr, lc = r - top, c - left
-        return lr in (0, 6) or lc in (0, 6) or (2 <= lr <= 4 and 2 <= lc <= 4)
-
-    rects = []
-    for r in range(size):
-        for c in range(size):
-            if is_finder(r, c):
-                top = 0 if r < 7 else size - 7
-                left = 0 if c < 7 else size - 7
-                dark = finder_bit(r, c, top, left)
-            else:
-                idx = (r * size + c) % len(digest)
-                dark = ((digest[idx] >> ((r + c) % 8)) & 1) == 1
-            if dark:
-                rects.append(f'<rect x="{(c + 2) * 8}" y="{(r + 2) * 8}" width="8" height="8" rx="1.2" fill="#020617"/>')
-
-    total = (size + 4) * 8
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {total}" width="280" height="280">'
-        f'<rect width="{total}" height="{total}" fill="#ffffff"/>{"".join(rects)}</svg>'
-    )
-    b64 = base64.b64encode(svg.encode("utf-8")).decode("ascii")
-    return f"data:image/svg+xml;base64,{b64}"
-
-
-def abacate_request(path, method, api_key, payload=None):
+def infinitepay_request(path, method, api_key, payload=None):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "VozDiccaoPro/1.0",
+    }
+    if api_key:
+        headers["X-Api-Key"] = api_key
+
     req = urllib.request.Request(
-        f"{ABACATE_BASE}{path}",
+        f"{INFINITEPAY_API_BASE}{path}",
         data=data,
         method=method,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "VozDiccaoCheckout/1.0",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -164,28 +125,9 @@ def abacate_request(path, method, api_key, payload=None):
         return e.code, False, parsed
 
 
-def normalize_charge(data, cfg, ver):
-    now = datetime.datetime.now(datetime.timezone.utc)
-    fallback_exp = (now + datetime.timedelta(seconds=cfg["expiresIn"])).isoformat().replace("+00:00", "Z")
-    qr = data.get("brCodeBase64") or data.get("qrCodeBase64") or ""
-    if qr and not qr.startswith("data:image"):
-        qr = f"data:image/png;base64,{qr}"
-    raw_st = str(data.get("status") or "PENDING").upper()
-    status = "PAID" if raw_st in ("PAID", "COMPLETED", "APPROVED") else raw_st
-    return {
-        "id": data.get("id"),
-        "amount": data.get("amount") or cfg["amountCents"],
-        "status": status,
-        "brCode": data.get("brCode") or data.get("pixCode") or "",
-        "brCodeBase64": qr,
-        "expiresAt": data.get("expiresAt") or fallback_exp,
-        "apiVersion": ver,
-    }
-
-
 class DevHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        print(f"[DEV] {self.address_string()} - {fmt % args}")
+        print(f"[DEV-INFINITEPAY] {self.address_string()} - {fmt % args}")
 
     def send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -203,29 +145,26 @@ class DevHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/criar-pix":
-            return self.handle_criar_pix()
-        if parsed.path == "/api/criar-cartao":
-            return self.handle_criar_cartao()
-        if parsed.path == "/api/simular-pix":
-            return self.handle_simular_pix(parsed)
+        if parsed.path == "/api/criar-checkout":
+            return self.handle_criar_checkout()
+        if parsed.path == "/api/webhook-infinitepay":
+            return self.send_json(200, {"ok": True, "local": True})
         self.send_json(404, {"ok": False, "error": "Rota POST não encontrada."})
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/status-pix":
-            return self.handle_status_pix(parsed)
-        if parsed.path == "/api/status-cartao":
-            return self.handle_status_cartao(parsed)
+        if parsed.path == "/api/status-checkout":
+            return self.handle_status_checkout(parsed)
         return self.serve_static(urllib.parse.unquote(parsed.path))
 
-    def handle_criar_pix(self):
+    def handle_criar_checkout(self):
         try:
             body = self.read_json_body()
-            name = str(body.get("name") or "").strip()
+            name = re.sub(r"\s+", " ", str(body.get("name") or "").strip())
             email = str(body.get("email") or "").strip().lower()
             phone = only_digits(body.get("cellphone"))
             cpf = only_digits(body.get("taxId"))
+            method = str(body.get("method") or "pix").strip().lower()
 
             if len(name) < 3 or " " not in name:
                 return self.send_json(400, {"ok": False, "error": "Informe seu nome e sobrenome."})
@@ -233,348 +172,140 @@ class DevHandler(http.server.BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "Informe um e-mail válido."})
             if len(phone) < 10 or len(phone) > 13:
                 return self.send_json(400, {"ok": False, "error": "Informe um WhatsApp válido com DDD."})
-            if not is_valid_cpf(cpf):
-                return self.send_json(400, {"ok": False, "error": "CPF inválido. Confira os 11 dígitos."})
-
-            cfg = get_cfg()
-            if cfg["isLocalSandbox"]:
-                cid = "sandbox_pix_" + secrets.token_hex(6)
-                now = datetime.datetime.now(datetime.timezone.utc)
-                exp = (now + datetime.timedelta(seconds=cfg["expiresIn"])).isoformat().replace("+00:00", "Z")
-                brcode = (
-                    f"00020126580014br.gov.bcb.pix0136{uuid.uuid4()}5204000053039865405"
-                    f"{cfg['amountCents']/100:.2f}5802BR5916VOZ E DICCAO PRO6009SAO PAULO62140510{cid[-10:]}6304ABCD"
-                )
-                charge = {
-                    "id": cid,
-                    "amount": cfg["amountCents"],
-                    "status": "PENDING",
-                    "brCode": brcode,
-                    "brCodeBase64": build_sandbox_qr_base64(cid),
-                    "expiresAt": exp,
-                    "expiresInSeconds": cfg["expiresIn"],
-                    "apiVersion": "sandbox",
-                }
-                SANDBOX_STORE[cid] = dict(charge)
-                return self.send_json(
-                    200,
-                    {"ok": True, "devMode": True, "isLocalSandbox": True, "charge": charge},
-                )
-
-            customer = {
-                "name": name,
-                "email": email,
-                "cellphone": format_phone(phone),
-                "taxId": format_cpf(cpf),
-            }
-            ext_id = f"diccao_{int(datetime.datetime.now().timestamp() * 1000)}"
-
-            st, ok, js = abacate_request(
-                "/v2/transparents/create",
-                "POST",
-                cfg["apiKey"],
-                {
-                    "method": "PIX",
-                    "data": {
-                        "amount": cfg["amountCents"],
-                        "description": "Voz e Diccao Pro - Acesso Vitalicio",
-                        "expiresIn": cfg["expiresIn"],
-                        "externalId": ext_id,
-                        "customer": customer,
-                    },
-                },
-            )
-            if ok and js.get("data"):
-                ch = normalize_charge(js["data"], cfg, "v2")
-                ch["expiresInSeconds"] = cfg["expiresIn"]
-                return self.send_json(200, {"ok": True, "devMode": cfg["devMode"], "isLocalSandbox": False, "charge": ch})
-
-            st1, ok1, js1 = abacate_request(
-                "/v1/pixQrCode/create",
-                "POST",
-                cfg["apiKey"],
-                {
-                    "amount": cfg["amountCents"],
-                    "expiresIn": cfg["expiresIn"],
-                    "description": "Voz e Diccao Pro - Acesso Vitalicio",
-                    "customer": customer,
-                    "metadata": {"externalId": ext_id},
-                },
-            )
-            if ok1 and js1.get("data"):
-                ch = normalize_charge(js1["data"], cfg, "v1")
-                ch["expiresInSeconds"] = cfg["expiresIn"]
-                return self.send_json(200, {"ok": True, "devMode": cfg["devMode"], "isLocalSandbox": False, "charge": ch})
-
-            return self.send_json(400, {"ok": False, "error": str(js1.get("error") or js.get("error") or "Erro AbacatePay")})
-        except Exception as e:
-            return self.send_json(500, {"ok": False, "error": str(e)})
-
-    def handle_status_pix(self, parsed):
-        qs = urllib.parse.parse_qs(parsed.query)
-        cid = (qs.get("id") or [""])[0].strip()
-        ver = (qs.get("v") or [""])[0].strip()
-        if not cid:
-            return self.send_json(400, {"ok": False, "error": "ID obrigatório."})
-
-        cfg = get_cfg()
-        if cid.startswith("sandbox_pix_"):
-            item = SANDBOX_STORE.get(cid)
-            if not item:
-                return self.send_json(404, {"ok": False, "error": "Cobrança não encontrada."})
-            exp_dt = datetime.datetime.fromisoformat(item["expiresAt"].replace("Z", "+00:00"))
-            if item["status"] == "PENDING" and exp_dt <= datetime.datetime.now(datetime.timezone.utc):
-                item["status"] = "EXPIRED"
-            res = {"ok": True, "id": cid, "status": item["status"], "expiresAt": item["expiresAt"]}
-            if item["status"] == "PAID":
-                res["release"] = {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
-            return self.send_json(200, res)
-
-        order = ["v1", "v2"] if ver == "v1" else ["v2", "v1"]
-        enc = urllib.parse.quote(cid)
-        for v in order:
-            p = f"/v2/transparents/check?id={enc}" if v == "v2" else f"/v1/pixQrCode/check?id={enc}"
-            _, ok, js = abacate_request(p, "GET", cfg["apiKey"])
-            if ok and js.get("data"):
-                ch = normalize_charge(js["data"], cfg, v)
-                out = {"ok": True, "id": ch["id"], "status": ch["status"], "expiresAt": ch["expiresAt"]}
-                if ch["status"] == "PAID":
-                    out["release"] = {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
-                return self.send_json(200, out)
-
-        return self.send_json(502, {"ok": False, "error": "Não foi possível consultar o status do PIX."})
-
-    def handle_simular_pix(self, parsed):
-        cfg = get_cfg()
-        if not cfg["devMode"]:
-            return self.send_json(403, {"ok": False, "error": "Simulação desativada em produção."})
-
-        body = self.read_json_body()
-        qs = urllib.parse.parse_qs(parsed.query)
-        cid = str(body.get("id") or (qs.get("id") or [""])[0]).strip()
-        ver = str(body.get("v") or (qs.get("v") or [""])[0]).strip()
-
-        if cid.startswith("sandbox_pix_"):
-            item = SANDBOX_STORE.get(cid)
-            if not item:
-                return self.send_json(404, {"ok": False, "error": "Cobrança de teste não encontrada."})
-            item["status"] = "PAID"
-            return self.send_json(
-                200,
-                {
-                    "ok": True,
-                    "id": cid,
-                    "status": "PAID",
-                    "release": {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]},
-                },
-            )
-
-        order = ["v1", "v2"] if ver == "v1" else ["v2", "v1"]
-        enc = urllib.parse.quote(cid)
-        for v in order:
-            p = f"/v2/transparents/simulate-payment?id={enc}" if v == "v2" else f"/v1/pixQrCode/simulate-payment?id={enc}"
-            _, ok, js = abacate_request(p, "POST", cfg["apiKey"], {"metadata": {}})
-            if ok and js.get("data"):
-                ch = normalize_charge(js["data"], cfg, v)
-                return self.send_json(
-                    200,
-                    {
-                        "ok": True,
-                        "id": ch["id"],
-                        "status": ch["status"],
-                        "release": {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
-                        if ch["status"] == "PAID"
-                        else None,
-                    },
-                )
-        return self.send_json(400, {"ok": False, "error": "Falha ao simular pagamento na AbacatePay."})
-
-    def handle_criar_cartao(self):
-        try:
-            body = self.read_json_body()
-            name = str(body.get("name") or "").strip()
-            email = str(body.get("email") or "").strip().lower()
-            phone = only_digits(body.get("cellphone"))
-            cpf = only_digits(body.get("taxId"))
-
-            if len(name) < 3 or " " not in name:
-                return self.send_json(400, {"ok": False, "error": "Informe seu nome e sobrenome."})
-            if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", email):
-                return self.send_json(400, {"ok": False, "error": "Informe um e-mail válido."})
-            if len(phone) < 10 or len(phone) > 13:
-                return self.send_json(400, {"ok": False, "error": "Informe um WhatsApp válido com DDD."})
-            if not is_valid_cpf(cpf):
+            if cpf and not is_valid_cpf(cpf):
                 return self.send_json(400, {"ok": False, "error": "CPF inválido. Confira os 11 dígitos."})
 
             cfg = get_cfg()
             host = self.headers.get("Host") or f"localhost:{PORT}"
             origin = f"http://{host}"
+            order_nsu = f"diccao_{int(datetime.datetime.now().timestamp() * 1000)}_{secrets.token_hex(3)}"
+
+            redirect_qs = urllib.parse.urlencode(
+                {
+                    "metodo": "infinitepay",
+                    "order_nsu": order_nsu,
+                    "name": name,
+                    "email": email,
+                    "phone": phone,
+                }
+            )
+            redirect_url = f"{origin}/acesso.html?{redirect_qs}"
 
             if cfg["isLocalSandbox"]:
-                cid = "sandbox_card_" + secrets.token_hex(6)
-                ext = f"card_sandbox_{int(datetime.datetime.now().timestamp() * 1000)}"
-                url = (
-                    f"./acesso.html?metodo=cartao&ext={urllib.parse.quote(ext)}"
-                    f"&id={urllib.parse.quote(cid)}&sandbox=1"
-                )
                 rec = {
-                    "id": cid,
-                    "externalId": ext,
+                    "orderNsu": order_nsu,
                     "amount": cfg["amountCents"],
                     "status": "PENDING",
-                    "url": url,
+                    "url": f"./acesso.html?{redirect_qs}&sandbox=1",
+                    "method": method,
                 }
-                SANDBOX_STORE[cid] = rec
-                SANDBOX_STORE[ext] = rec
-                return self.send_json(200, {"ok": True, "devMode": True, "isLocalSandbox": True, "billing": rec})
-
-            ext = f"diccao_card_{int(datetime.datetime.now().timestamp() * 1000)}"
-            forced_ver = os.environ.get("ABACATEPAY_API_VERSION", "").strip().lower()
-            customer_obj = {
-                "name": name,
-                "email": email,
-                "cellphone": format_phone(phone),
-                "taxId": format_cpf(cpf),
-            }
-
-            if forced_ver != "v1":
-                prod_id = os.environ.get("ABACATEPAY_PRODUCT_ID", "").strip()
-                last_v2_err = ""
-                if not prod_id:
-                    _, ok_pl, js_pl = abacate_request("/v2/products/list", "GET", cfg["apiKey"])
-                    if ok_pl and isinstance(js_pl.get("data"), list):
-                        for p in js_pl["data"]:
-                            if p.get("price") == cfg["amountCents"]:
-                                prod_id = p.get("id") or ""
-                                break
-                    elif not ok_pl:
-                        last_v2_err = str(js_pl.get("error") or "")
-                    if not prod_id and not last_v2_err:
-                        _, ok_pc, js_pc = abacate_request(
-                            "/v2/products/create",
-                            "POST",
-                            cfg["apiKey"],
-                            {
-                                "externalId": f"voz-diccao-pro-{cfg['amountCents']}",
-                                "name": "Voz & Dicção Pro",
-                                "price": cfg["amountCents"],
-                                "currency": "BRL",
-                                "description": "Acesso Vitalício ao Aplicativo + 2 Bônus Inclusos",
-                            },
-                        )
-                        if ok_pc and isinstance(js_pc.get("data"), dict):
-                            prod_id = js_pc["data"].get("id") or ""
-                        else:
-                            last_v2_err = str(js_pc.get("error") or "")
-
-                if not prod_id and forced_ver == "v2":
-                    return self.send_json(400, {"ok": False, "error": last_v2_err or "Defina ABACATEPAY_PRODUCT_ID ou libere permissão de Produtos na chave v2."})
-
-                if prod_id:
-                    cust_id = None
-                    _, ok_cc, js_cc = abacate_request("/v2/customers/create", "POST", cfg["apiKey"], customer_obj)
-                    if ok_cc and isinstance(js_cc.get("data"), dict):
-                        cust_id = js_cc["data"].get("id")
-
-                    v2_payload = {
-                        "items": [{"id": prod_id, "quantity": 1}],
-                        "methods": ["CARD"],
-                        "returnUrl": f"{origin}/index.html#oferta",
-                        "completionUrl": f"{origin}/acesso.html?metodo=cartao&ext={urllib.parse.quote(ext)}",
-                        "externalId": ext,
-                        "metadata": {"externalId": ext},
-                    }
-                    if cust_id:
-                        v2_payload["customerId"] = cust_id
-
-                    st2, ok2, js2 = abacate_request("/v2/checkouts/create", "POST", cfg["apiKey"], v2_payload)
-                    if ok2 and isinstance(js2.get("data"), dict) and js2["data"].get("url"):
-                        d = js2["data"]
-                        return self.send_json(200, {
-                            "ok": True,
-                            "devMode": cfg["devMode"],
-                            "isLocalSandbox": False,
-                            "billing": {
-                                "id": d.get("id"),
-                                "externalId": ext,
-                                "amount": d.get("amount") or cfg["amountCents"],
-                                "status": str(d.get("status") or "PENDING").upper(),
-                                "url": d.get("url"),
-                            },
-                        })
-                    err2 = str(js2.get("error") or "")
-                    if forced_ver == "v2" or ("version" not in err2.lower() and "mismatch" not in err2.lower() and st2 not in (401, 404)):
-                        return self.send_json(400, {"ok": False, "error": err2 or "Erro AbacatePay Cartão v2"})
+                SANDBOX_STORE[order_nsu] = rec
+                return self.send_json(200, {"ok": True, "isLocalSandbox": True, "checkout": rec})
 
             payload = {
-                "frequency": "ONE_TIME",
-                "methods": ["CARD"],
-                "products": [{
-                    "externalId": "voz-diccao-pro",
-                    "name": "Voz & Dicção Pro",
-                    "description": "Acesso Vitalício ao Aplicativo + 2 Bônus Inclusos",
-                    "quantity": 1,
-                    "price": cfg["amountCents"],
-                }],
-                "returnUrl": f"{origin}/index.html#oferta",
-                "completionUrl": f"{origin}/acesso.html?metodo=cartao&ext={urllib.parse.quote(ext)}",
-                "customer": customer_obj,
-                "externalId": ext,
-                "metadata": {"externalId": ext},
+                "handle": cfg["handle"],
+                "order_nsu": order_nsu,
+                "redirect_url": redirect_url,
+                "items": [
+                    {
+                        "quantity": 1,
+                        "price": cfg["amountCents"],
+                        "description": "Voz & Dicção Pro — Acesso Vitalício",
+                    }
+                ],
+                "customer": {
+                    "name": name,
+                    "email": email,
+                    "phone_number": format_phone_e164(phone),
+                },
             }
-            st, ok, js = abacate_request("/v1/billing/create", "POST", cfg["apiKey"], payload)
-            if ok and js.get("data") and js["data"].get("url"):
-                d = js["data"]
-                return self.send_json(200, {
-                    "ok": True,
-                    "devMode": cfg["devMode"],
-                    "isLocalSandbox": False,
-                    "billing": {
-                        "id": d.get("id"),
-                        "externalId": ext,
-                        "amount": d.get("amount") or cfg["amountCents"],
-                        "status": str(d.get("status") or "PENDING").upper(),
-                        "url": d.get("url"),
+
+            if cfg["apiKey"]:
+                methods_enabled = (
+                    ["credit_card"]
+                    if method == "card"
+                    else ["pix"]
+                    if method == "pix"
+                    else ["pix", "credit_card"]
+                )
+                payload["options"] = {
+                    "require_delivery_address": False,
+                    "single_payment": True,
+                    "payment_methods_enabled": methods_enabled,
+                }
+
+            st, ok, js = infinitepay_request("/links", "POST", cfg["apiKey"], payload)
+            if (not ok) and ("options" in payload):
+                fallback = dict(payload)
+                fallback.pop("options", None)
+                st, ok, js = infinitepay_request("/links", "POST", cfg["apiKey"], fallback)
+
+            url = js.get("url") or js.get("checkout_url") or js.get("link") or (js.get("data") or {}).get("url") or ""
+            if ok and url:
+                return self.send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "isLocalSandbox": False,
+                        "checkout": {
+                            "orderNsu": order_nsu,
+                            "amount": cfg["amountCents"],
+                            "status": "PENDING",
+                            "url": url,
+                            "method": method,
+                        },
                     },
-                })
-            return self.send_json(400, {"ok": False, "error": str(js.get("error") or "Erro AbacatePay Cartão")})
+                )
+
+            err_msg = js.get("error") or js.get("message") or f"Erro InfinitePay (HTTP {st})"
+            return self.send_json(400, {"ok": False, "error": str(err_msg)})
         except Exception as e:
             return self.send_json(500, {"ok": False, "error": str(e)})
 
-    def handle_status_cartao(self, parsed):
+    def handle_status_checkout(self, parsed):
         qs = urllib.parse.parse_qs(parsed.query)
-        cid = (qs.get("id") or [""])[0].strip()
-        ext = (qs.get("ext") or [""])[0].strip()
+        order_nsu = (qs.get("order_nsu") or [""])[0].strip()
+        tx_nsu = (qs.get("transaction_nsu") or [""])[0].strip()
+        slug = (qs.get("slug") or qs.get("invoice_slug") or [""])[0].strip()
         sandbox_ok = (qs.get("sandbox") or [""])[0] == "1"
         cfg = get_cfg()
 
-        if cid.startswith("sandbox_card_") or ext.startswith("card_sandbox_"):
-            item = SANDBOX_STORE.get(cid) or SANDBOX_STORE.get(ext)
-            if not item:
-                return self.send_json(404, {"ok": False, "error": "Cobrança de teste não encontrada."})
-            if sandbox_ok:
+        if sandbox_ok or (order_nsu and order_nsu in SANDBOX_STORE):
+            item = SANDBOX_STORE.get(order_nsu)
+            if item and sandbox_ok:
                 item["status"] = "PAID"
-            res = {"ok": True, "id": item["id"], "status": item["status"]}
-            if item["status"] == "PAID":
-                res["release"] = {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
-            return self.send_json(200, res)
+            paid = sandbox_ok or (item and item["status"] == "PAID")
+            out = {"ok": True, "paid": paid, "status": "PAID" if paid else "PENDING", "orderNsu": order_nsu}
+            if paid:
+                out["release"] = {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
+            return self.send_json(200, out)
 
-        forced_ver = os.environ.get("ABACATEPAY_API_VERSION", "").strip().lower()
-        paths = ["/v1/billing/list", "/v2/checkouts/list"] if forced_ver == "v1" else ["/v2/checkouts/list", "/v1/billing/list"]
-        for p in paths:
-            _, ok, js = abacate_request(p, "GET", cfg["apiKey"])
-            if ok and isinstance(js.get("data"), list):
-                for b in js["data"]:
-                    meta = b.get("metadata") or {}
-                    if (cid and b.get("id") == cid) or (ext and (b.get("externalId") == ext or meta.get("externalId") == ext)):
-                        raw_st = str(b.get("status") or "PENDING").upper()
-                        is_paid = raw_st in ("PAID", "COMPLETED", "APPROVED")
-                        out = {"ok": True, "id": b.get("id"), "status": "PAID" if is_paid else raw_st}
-                        if is_paid:
-                            out["release"] = {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
-                        return self.send_json(200, out)
+        st, ok, js = infinitepay_request(
+            "/payment_check",
+            "POST",
+            cfg["apiKey"],
+            {
+                "handle": cfg["handle"],
+                "order_nsu": order_nsu,
+                "transaction_nsu": tx_nsu,
+                "slug": slug,
+            },
+        )
+        if ok:
+            d = js.get("data") if isinstance(js.get("data"), dict) else js
+            paid = bool(d.get("paid") is True or str(d.get("status") or "").upper() in ("PAID", "APPROVED"))
+            out = {
+                "ok": True,
+                "paid": paid,
+                "status": "PAID" if paid else "PENDING",
+                "orderNsu": order_nsu,
+                "captureMethod": str(d.get("capture_method") or ""),
+            }
+            if paid:
+                out["release"] = {"appUrl": cfg["appUrl"], "accessCode": cfg["accessCode"]}
+            return self.send_json(200, out)
 
-        return self.send_json(404, {"ok": False, "error": "Pagamento no cartão ainda não localizado."})
+        return self.send_json(502, {"ok": False, "error": str(js.get("error") or js.get("message") or f"HTTP {st}")})
 
     def serve_static(self, pathname):
         if pathname == "/app-diccao" or pathname.startswith("/app-diccao/"):
@@ -611,5 +342,5 @@ class DevHandler(http.server.BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), DevHandler)
-    print(f"Servidor local rodando em http://localhost:{PORT}")
+    print(f"Servidor local InfinitePay rodando em http://localhost:{PORT}")
     server.serve_forever()

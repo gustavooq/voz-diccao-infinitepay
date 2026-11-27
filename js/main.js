@@ -4,8 +4,7 @@
   const cfg = window.VENDAS_CONFIG || {};
   const LEAD_STORAGE_KEY = 'diccao_lead_v1';
   const PAID_STORAGE_KEY = 'diccao_paid_access_v1';
-  const ACTIVE_PIX_KEY = 'diccao_active_pix_v1';
-  const PENDING_CARD_KEY = 'diccao_pending_card_v1';
+  const PENDING_CHECKOUT_KEY = 'diccao_pending_infinitepay_v1';
 
   // Utilitários de máscara e validação de CPF/Telefone
   function onlyDigits(v) {
@@ -71,10 +70,10 @@
       }
     });
 
-    const useAbacateModal = (cfg.checkoutMode || 'abacatepay') === 'abacatepay';
+    const useInfinitePayModal = (cfg.checkoutMode || 'infinitepay') === 'infinitepay';
 
     document.querySelectorAll('[data-checkout-btn]').forEach(btn => {
-      if (useAbacateModal) {
+      if (useInfinitePayModal) {
         btn.addEventListener('click', function (e) {
           e.preventDefault();
           openLeadModal();
@@ -149,10 +148,10 @@
 
     if (!modal || !form) return;
 
-    const cartaoMode = (cfg.cartaoMode || 'off').toLowerCase();
+    const cartaoMode = (cfg.cartaoMode || 'infinitepay').toLowerCase();
     const cardUrl = (cfg.cartaoCheckoutUrl || '').trim();
     const hasCardOption =
-      cartaoMode === 'abacatepay' ||
+      cartaoMode === 'infinitepay' ||
       (cartaoMode === 'external' && cardUrl.startsWith('http'));
 
     if (payCardBtn) {
@@ -291,14 +290,7 @@
         return;
       }
 
-      // Se trocou de CPF ou e-mail, limpa eventual PIX pendente antigo
-      try {
-        const prev = JSON.parse(localStorage.getItem(LEAD_STORAGE_KEY) || 'null');
-        if (prev && (prev.taxId !== cpfDigits || prev.email !== email)) {
-          localStorage.removeItem(ACTIVE_PIX_KEY);
-        }
-      } catch (_) {}
-
+      // Salva dados do lead para pré-preencher o checkout
       const leadData = {
         name,
         email,
@@ -317,7 +309,7 @@
       setModalStep(2);
     });
 
-    // Passo 2 -> Passo 3 (vai para checkout-pix.html ou abre Cartão da AbacatePay)
+    // Passo 2 -> Passo 3 (abre o Checkout Integrado da InfinitePay para PIX ou Cartão)
     submitBtn?.addEventListener('click', () => {
       if (!currentLeadData) {
         setModalStep(1);
@@ -329,14 +321,8 @@
         step2ErrBox.classList.add('hidden');
       }
 
-      if (selectedPayMethod === 'pix') {
-        const query = cfg.repassarUtms && window.location.search ? window.location.search : '';
-        window.location.href = './checkout-pix.html' + query;
-        return;
-      }
-
-      // Cartão via link externo (Mercado Pago, Stripe, Kiwify, etc.)
-      if (cartaoMode === 'external' && cardUrl.startsWith('http')) {
+      // Cartão via link externo (opcional)
+      if (selectedPayMethod === 'card' && cartaoMode === 'external' && cardUrl.startsWith('http')) {
         let finalUrl = cardUrl;
         if (cfg.repassarUtms && window.location.search) {
           const sep = cardUrl.includes('?') ? '&' : '?';
@@ -346,30 +332,33 @@
         return;
       }
 
-      // Cartão de Crédito: gera checkout seguro hospedado na AbacatePay (/v2/checkouts/create ou /v1/billing/create)
-      if (submitBtn) submitBtn.disabled = true;
-      if (submitLabel) submitLabel.textContent = 'Abrindo pagamento seguro...';
+      const defaultBtnText =
+        selectedPayMethod === 'card' ? 'Ir para Pagamento (Cartão)' : 'Ir para Pagamento (PIX)';
 
-      fetch('./api/criar-cartao', {
+      if (submitBtn) submitBtn.disabled = true;
+      if (submitLabel) submitLabel.textContent = 'Abrindo checkout seguro...';
+
+      fetch('./api/criar-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: currentLeadData.name,
           email: currentLeadData.email,
           cellphone: currentLeadData.cellphone,
-          taxId: currentLeadData.taxId
+          taxId: currentLeadData.taxId,
+          method: selectedPayMethod
         })
       })
         .then(async resp => {
           const data = await resp.json();
-          if (!resp.ok || !data.ok || !data.billing || !data.billing.url) {
-            throw new Error((data && data.error) || 'Não foi possível abrir o pagamento no cartão.');
+          if (!resp.ok || !data.ok || !data.checkout || !data.checkout.url) {
+            throw new Error((data && data.error) || 'Não foi possível abrir o checkout da InfinitePay.');
           }
           localStorage.setItem(
-            PENDING_CARD_KEY,
+            PENDING_CHECKOUT_KEY,
             JSON.stringify({
-              id: data.billing.id,
-              externalId: data.billing.externalId,
+              orderNsu: data.checkout.orderNsu,
+              method: selectedPayMethod,
               customer: {
                 name: currentLeadData.name,
                 email: currentLeadData.email,
@@ -377,15 +366,16 @@
               }
             })
           );
-          window.location.href = data.billing.url;
+          window.location.href = data.checkout.url;
         })
         .catch(err => {
           if (step2ErrBox) {
-            step2ErrBox.textContent = err.message || 'Erro ao iniciar pagamento com cartão. Tente novamente ou use o PIX.';
+            step2ErrBox.textContent =
+              err.message || 'Erro ao iniciar pagamento. Verifique seus dados e tente novamente.';
             step2ErrBox.classList.remove('hidden');
           }
           if (submitBtn) submitBtn.disabled = false;
-          if (submitLabel) submitLabel.textContent = 'Ir para Pagamento (Cartão)';
+          if (submitLabel) submitLabel.textContent = defaultBtnText;
         });
     });
 

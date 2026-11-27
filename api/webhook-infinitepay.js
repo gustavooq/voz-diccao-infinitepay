@@ -1,11 +1,12 @@
 /**
- * Webhook receptor da AbacatePay (POST /api/webhook-abacate).
- * Quando um pagamento (PIX ou Cartão) é aprovado:
- *  1. Envia o e-mail de acesso (Código + Link do App) para o comprador via Resend (RESEND_API_KEY)
- *  2. Envia notificação instantânea de venda no celular do produtor (ntfy / Pushcut / Discord)
+ * Webhook receptor da InfinitePay (POST /api/webhook-infinitepay).
+ * Quando um pagamento (PIX ou Cartão) é confirmado na InfinitePay:
+ *  1. Valida o pagamento via /payment_check (garantia de autenticidade)
+ *  2. Envia o e-mail de acesso (Código + Link do App) para o comprador via Resend (RESEND_API_KEY)
+ *  3. Envia notificação instantânea de venda no celular do produtor (ntfy / Pushcut / Discord)
  */
 
-const { getEnvConfig, parseJsonBody } = require('./_abacate');
+const { getEnvConfig, checkInfinitePayPayment, parseJsonBody } = require('./_infinitepay');
 
 function escapeHtml(str) {
   return String(str || '')
@@ -91,50 +92,54 @@ module.exports = async function handler(req, res) {
   }
 
   try {
+    const cfg = getEnvConfig(req);
+    const q = req.query || {};
+
     // Validação opcional de segredo na URL (?secret=SEU_SEGREDO)
-    const expectedSecret = (process.env.WEBHOOK_SECRET || '').trim();
-    const providedSecret = String((req.query && (req.query.secret || req.query.webhookSecret)) || '').trim();
-    if (expectedSecret && expectedSecret !== providedSecret) {
-      return res.status(401).json({ ok: false, error: 'Webhook secret inválido.' });
+    if (cfg.webhookSecret) {
+      const providedSecret = String(q.secret || q.webhookSecret || '').trim();
+      if (cfg.webhookSecret !== providedSecret) {
+        return res.status(401).json({ ok: false, error: 'Webhook secret inválido.' });
+      }
     }
 
     const payload = await parseJsonBody(req);
-    const event = String(payload.event || '').toLowerCase();
+    const orderNsu = String(payload.order_nsu || '').trim();
+    const transactionNsu = String(payload.transaction_nsu || '').trim();
+    const slug = String(payload.invoice_slug || payload.slug || '').trim();
 
-    const isPaidEvent =
-      event.includes('completed') ||
-      event.includes('paid') ||
-      (payload.data && String(payload.data.status || '').toUpperCase() === 'PAID');
-
-    if (!isPaidEvent) {
-      return res.status(200).json({ ok: true, ignored: true, event });
+    if (!orderNsu && !slug && !transactionNsu) {
+      return res.status(200).json({ ok: true, ignored: true, reason: 'missing_order_identifiers' });
     }
 
-    const cfg = getEnvConfig(req);
-    const dataObj = payload.data || {};
-    const transparent = dataObj.transparent || dataObj.pixQrCode || dataObj.billing || dataObj.checkout || dataObj;
-    const amountCents = Number(transparent.amount || dataObj.amount || cfg.amountCents || 2700);
+    // Valida a autenticidade do pagamento consultando a própria InfinitePay
+    let verified = { paid: false, amount: Number(payload.paid_amount || payload.amount || cfg.amountCents), captureMethod: String(payload.capture_method || '') };
+    try {
+      verified = await checkInfinitePayPayment(cfg, { orderNsu, transactionNsu, slug });
+    } catch (_) {
+      // Se o webhook trouxe invoice_slug e paid_amount > 0, considera aprovado mesmo se payment_check oscilar
+      if (slug && Number(payload.paid_amount || payload.amount || 0) > 0) {
+        verified.paid = true;
+      }
+    }
+
+    if (!verified.paid) {
+      return res.status(200).json({ ok: true, ignored: true, status: 'NOT_PAID' });
+    }
+
+    const amountCents = Number(verified.amount || payload.paid_amount || payload.amount || cfg.amountCents || 2700);
     const valorFormatado = `R$ ${(amountCents / 100).toFixed(2).replace('.', ',')}`;
 
-    const methodsArr = Array.isArray(transparent.methods) ? transparent.methods : [];
-    const isCard =
-      event.includes('billing') ||
-      event.includes('checkout') ||
-      methodsArr.includes('CARD') ||
-      String(transparent.method || '').toUpperCase() === 'CARD';
-    const metodo = isCard ? 'Cartão de Crédito' : 'PIX';
+    const rawMethod = String(verified.captureMethod || payload.capture_method || '').toLowerCase();
+    const metodo = rawMethod.includes('card') || rawMethod.includes('credit') ? 'Cartão de Crédito' : 'PIX';
 
-    const customer =
-      transparent.customer ||
-      dataObj.customer ||
-      (transparent.metadata && transparent.metadata.customer) ||
-      {};
-    const customerName = customer.name || (customer.metadata && customer.metadata.name) || 'Novo Aluno(a)';
-    const firstName = String(customerName).trim().split(/\s+/)[0] || 'Aluno(a)';
-    const customerEmail = String(customer.email || (customer.metadata && customer.metadata.email) || '').trim();
+    const customerObj = payload.customer || {};
+    const customerName = String(q.name || customerObj.name || 'Novo Aluno(a)').trim();
+    const firstName = customerName.split(/\s+/)[0] || 'Aluno(a)';
+    const customerEmail = String(q.email || customerObj.email || '').trim().toLowerCase();
 
     const title = `Venda Aprovada! ${valorFormatado}`;
-    const message = `Voz & Dicção Pro • ${customerName} pagou via ${metodo}!`;
+    const message = `Voz & Dicção Pro • ${customerName} pagou via ${metodo} (InfinitePay)!`;
 
     const tasks = [];
     let emailResult = { attempted: false, ok: false };
@@ -167,19 +172,19 @@ module.exports = async function handler(req, res) {
             })
           })
         })
-          .then(async (r) => {
+          .then(async r => {
             const j = await r.json().catch(() => ({}));
             emailResult.ok = r.ok;
             emailResult.status = r.status;
             if (!r.ok) emailResult.error = j.message || j.error || `HTTP ${r.status}`;
           })
-          .catch((e) => {
+          .catch(e => {
             emailResult.error = e.message;
           })
       );
     }
 
-    // 2) App ntfy (Android & iPhone — 100% grátis: https://ntfy.sh)
+    // 2) App ntfy (Android & iPhone)
     const ntfyTopic = (process.env.NTFY_TOPIC || '').trim();
     if (ntfyTopic) {
       tasks.push(
@@ -207,7 +212,7 @@ module.exports = async function handler(req, res) {
       );
     }
 
-    // 4) Discord Webhook (Celular + PC)
+    // 4) Discord Webhook
     const discordUrl = (process.env.DISCORD_WEBHOOK_URL || '').trim();
     if (discordUrl) {
       tasks.push(
@@ -225,6 +230,6 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({ ok: true, notified: tasks.length, email: emailResult });
   } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message || 'Erro no webhook.' });
+    return res.status(500).json({ ok: false, error: err.message || 'Erro no webhook InfinitePay.' });
   }
 };

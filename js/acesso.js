@@ -2,7 +2,7 @@
   'use strict';
 
   const PAID_STORAGE_KEY = 'diccao_paid_access_v1';
-  const PENDING_CARD_KEY = 'diccao_pending_card_v1';
+  const PENDING_CHECKOUT_KEY = 'diccao_pending_infinitepay_v1';
   const LEAD_STORAGE_KEY = 'diccao_lead_v1';
 
   function onlyDigits(v) {
@@ -59,22 +59,26 @@
     document.body.removeChild(ta);
   }
 
-  async function verifyCardReturn() {
+  async function verifyCheckoutReturn() {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('metodo') !== 'cartao') return true;
-
-    const ext = params.get('ext') || '';
-    const urlId = params.get('id') || '';
+    const metodo = (params.get('metodo') || '').toLowerCase();
+    const urlOrderNsu = params.get('order_nsu') || '';
+    const urlTransactionNsu = params.get('transaction_nsu') || '';
+    const urlSlug = params.get('slug') || params.get('invoice_slug') || '';
     const sandbox = params.get('sandbox') || '';
+
+    const isInfinitePayReturn =
+      metodo === 'infinitepay' || Boolean(urlOrderNsu) || Boolean(urlTransactionNsu) || Boolean(urlSlug);
+
+    if (!isInfinitePayReturn) return true;
 
     let pending = null;
     try {
-      pending = JSON.parse(localStorage.getItem(PENDING_CARD_KEY) || 'null');
+      pending = JSON.parse(localStorage.getItem(PENDING_CHECKOUT_KEY) || 'null');
     } catch (_) {}
 
-    const id = urlId || (pending && pending.id) || '';
-    const extId = ext || (pending && pending.externalId) || '';
-    if (!id && !extId) return true;
+    const orderNsu = urlOrderNsu || (pending && pending.orderNsu) || '';
+    if (!orderNsu && !urlSlug && !urlTransactionNsu) return true;
 
     const verifyBox = document.getElementById('card-verifying-box');
     const mainEl = document.getElementById('access-main-content');
@@ -83,11 +87,17 @@
       mainEl.classList.add('hidden');
       verifyBox.classList.remove('hidden');
     }
-    if (headerTxt) headerTxt.textContent = 'Validando seu pagamento no Cartão de Crédito...';
+    if (headerTxt) headerTxt.textContent = 'Validando seu pagamento na InfinitePay...';
 
-    const query = `./api/status-cartao?id=${encodeURIComponent(id)}&ext=${encodeURIComponent(extId)}&sandbox=${encodeURIComponent(sandbox)}`;
+    const qs = new URLSearchParams({
+      order_nsu: orderNsu,
+      transaction_nsu: urlTransactionNsu,
+      slug: urlSlug,
+      sandbox
+    });
+    const query = `./api/status-checkout?${qs.toString()}`;
 
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const resp = await fetch(query, { cache: 'no-store' });
         const data = await resp.json();
@@ -97,20 +107,28 @@
             lead = JSON.parse(localStorage.getItem(LEAD_STORAGE_KEY) || 'null');
           } catch (_) {}
 
-          const customer = (pending && pending.customer) ||
+          const urlCustomerName = (params.get('name') || '').trim();
+          const urlCustomerEmail = (params.get('email') || '').trim();
+          const urlCustomerPhone = (params.get('phone') || '').trim();
+
+          const customer =
+            (urlCustomerName
+              ? { name: urlCustomerName, email: urlCustomerEmail, cellphone: urlCustomerPhone }
+              : null) ||
+            (pending && pending.customer) ||
             (lead && { name: lead.name, email: lead.email, cellphone: lead.cellphone }) ||
             { name: 'Aluno(a)', email: '', cellphone: '' };
 
           const paidReceipt = {
             paidAt: new Date().toISOString(),
-            chargeId: data.id || id || extId,
-            paymentMethod: 'CARD',
+            chargeId: orderNsu || urlSlug || urlTransactionNsu,
+            paymentMethod: String(data.captureMethod || (pending && pending.method) || 'INFINITEPAY').toUpperCase(),
             appUrl: data.release.appUrl,
             accessCode: data.release.accessCode,
             customer
           };
           localStorage.setItem(PAID_STORAGE_KEY, JSON.stringify(paidReceipt));
-          localStorage.removeItem(PENDING_CARD_KEY);
+          localStorage.removeItem(PENDING_CHECKOUT_KEY);
 
           if (verifyBox && mainEl) {
             verifyBox.classList.add('hidden');
@@ -120,7 +138,7 @@
           return true;
         }
       } catch (_) {}
-      if (attempt < 3) await new Promise(r => setTimeout(r, 1500));
+      if (attempt < 4) await new Promise(r => setTimeout(r, 1500));
     }
 
     const spinner = document.getElementById('card-verify-spinner');
@@ -128,15 +146,15 @@
     const desc = document.getElementById('card-verify-desc');
     const actions = document.getElementById('card-verify-actions');
     if (spinner) spinner.classList.add('hidden');
-    if (title) title.textContent = 'Aguardando confirmação do cartão';
-    if (desc) desc.textContent = 'O pagamento ainda consta como pendente na AbacatePay. Se você acabou de pagar, aguarde alguns segundos e clique em verificar novamente.';
+    if (title) title.textContent = 'Aguardando confirmação do pagamento';
+    if (desc) desc.textContent = 'O pagamento ainda consta como pendente na InfinitePay. Se você acabou de concluir o PIX ou Cartão, aguarde alguns segundos e clique em verificar novamente.';
     if (actions) actions.classList.remove('hidden');
     document.getElementById('btn-retry-card-check')?.addEventListener('click', () => window.location.reload());
     return false;
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
-    const ok = await verifyCardReturn();
+    const ok = await verifyCheckoutReturn();
     if (!ok) return;
 
     let receipt = null;
