@@ -1,0 +1,91 @@
+html {
+  scroll-behavior: smooth;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* Fundo com brilho sutil inspirado no app */
+.hero-glow {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(99, 102, 241, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 85% 25%, rgba(168, 85, 247, 0.18) 0%, transparent 45%),
+    radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.10) 0%, transparent 50%);
+}
+
+.offer-glow {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.28) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(2, 6, 23, 0.98) 100%);
+}
+
+/* Botão CTA pulsante de alta conversão */
+@keyframes pulse-emerald {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45), 0 12px 28px -6px rgba(16, 185, 129, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(16, 185, 129, 0), 0 16px 34px -6px rgba(16, 185, 129, 0.55);
+  }
+}
+
+.btn-cta-glow {
+  animation: pulse-emerald 2.6s infinite;
+}
+
+/* Ondas sonoras animadas no comparador do mockup */
+@keyframes wave-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.wave-active span {
+  animation: wave-bar 0.85s ease-in-out infinite;
+}
+.wave-active span:nth-child(2) { animation-delay: 0.12s; }
+.wave-active span:nth-child(3) { animation-delay: 0.24s; }
+.wave-active span:nth-child(4) { animation-delay: 0.36s; }
+.wave-active span:nth-child(5) { animation-delay: 0.18s; }
+.wave-active span:nth-child(6) { animation-delay: 0.30s; }
+.wave-active span:nth-child(7) { animation-delay: 0.08s; }
+.wave-active span:nth-child(8) { animation-delay: 0.22s; }
+
+/* Moldura realista de smartphone */
+.phone-frame {
+  box-shadow:
+    0 0 0 1px rgba(148, 163, 184, 0.18),
+    0 25px 60px -15px rgba(0, 0, 0, 0.85),
+    0 0 50px -10px rgba(99, 102, 241, 0.35);
+}
+
+/* Transição suave de abas e acordeão */
+@keyframes fadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-tab {
+  animation: fadeSlide 0.24s ease-out forwards;
+}
+
+.faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.26s ease-out;
+}
+
+.faq-item.open .faq-answer {
+  grid-template-rows: 1fr;
+}
+
+.faq-answer > div {
+  overflow: hidden;
+}
+
+.faq-item.open .faq-chevron {
+  transform: rotate(180deg);
+}

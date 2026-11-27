@@ -1,0 +1,13 @@
+{
+  "name": "pagina-vendas-diccao",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Página de vendas Voz & Dicção Pro com Checkout Transparente PIX AbacatePay (Vercel)",
+  "scripts": {
+    "dev": "node dev-server.js",
+    "build:css": "powershell -ExecutionPolicy Bypass -File ./build-css.ps1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

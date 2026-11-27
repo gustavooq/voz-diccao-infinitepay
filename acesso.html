@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Acesso Liberado! • Voz & Dicção Pro</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#020617">
+
+  <link rel="icon" type="image/png" href="./assets/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/style.css?v=3">
+  <link rel="stylesheet" href="./css/custom.css?v=3">
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-slate-950 flex flex-col">
+
+  <!-- Topo de Confirmação -->
+  <header class="border-b border-emerald-500/25 bg-emerald-950/30 backdrop-blur-md">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-center gap-2 text-xs font-extrabold text-emerald-300">
+      <span>✅</span>
+      <span id="access-header-text">Pagamento Confirmado • Seu Acesso Vitalício Está Liberado!</span>
+    </div>
+  </header>
+
+  <!-- Tela de Verificação Automática (usada no retorno do Cartão de Crédito) -->
+  <div id="card-verifying-box" class="hidden flex-1 hero-glow py-16 px-4">
+    <div class="max-w-md mx-auto rounded-3xl bg-slate-900/95 border border-slate-800 p-8 text-center space-y-4 shadow-2xl">
+      <div id="card-verify-spinner" class="w-12 h-12 mx-auto rounded-full border-4 border-slate-700 border-t-emerald-400 animate-spin"></div>
+      <h1 id="card-verify-title" class="text-xl font-extrabold text-white">Confirmando seu pagamento no cartão...</h1>
+      <p id="card-verify-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+        Só um instante! Estamos validando a aprovação junto à AbacatePay para liberar seu aplicativo.
+      </p>
+      <div id="card-verify-actions" class="hidden pt-2 space-y-2">
+        <button type="button" id="btn-retry-card-check" class="w-full py-3 rounded-xl font-black text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition cursor-pointer">
+          🔄 Verificar Novamente
+        </button>
+        <a href="./index.html#oferta" class="block w-full py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white border border-slate-700">
+          ← Voltar para a oferta
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <main id="access-main-content" class="flex-1 hero-glow py-7 sm:py-12 px-4">
+    <div class="max-w-xl mx-auto space-y-5">
+
+      <!-- AVISO AUTOMÁTICO SE ESTIVER EM NAVEGADOR INTERNO (Instagram / TikTok / Facebook) -->
+      <div id="inapp-browser-alert" class="hidden rounded-2xl bg-amber-500/15 border-2 border-amber-400/60 p-4 space-y-2">
+        <p class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-2">
+          <span>⚠️</span>
+          <span>Atenção: Você está no navegador interno de uma rede social!</span>
+        </p>
+        <p class="text-xs text-slate-200 leading-relaxed">
+          Para conseguir <b>instalar o aplicativo na tela inicial</b> e usar o microfone sem travamentos, toque nos <b>3 pontinhos (•••)</b> no topo da tela e escolha <b>"Abrir no navegador externo"</b> (ou copie o link abaixo e cole no <b>Safari</b> ou <b>Chrome</b>).
+        </p>
+      </div>
+
+      <!-- CARD PRINCIPAL: CÓDIGO + BOTÃO DIRETO PARA O APP -->
+      <section class="offer-glow rounded-3xl border-2 border-emerald-500/45 p-5 sm:p-8 shadow-2xl text-center space-y-5">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-3xl shadow-lg shadow-emerald-500/20">
+          🎉
+        </div>
+
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white leading-tight">
+            Parabéns, <span id="student-first-name" class="text-emerald-400">Aluno(a)</span>!
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
+            Guarde seu <b>Código de Acesso</b> abaixo e entre agora mesmo no <b>Voz & Dicção Pro</b> para começar seu Dia 1:
+          </p>
+        </div>
+
+        <!-- Caixa do Código de Acesso -->
+        <div class="rounded-2xl bg-slate-950/90 border border-indigo-500/40 p-4 space-y-2.5">
+          <span class="block text-[10px] font-black uppercase tracking-widest text-indigo-300">
+            🔐 Seu Código de Acesso Oficial
+          </span>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <code id="access-code-display" class="px-5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xl sm:text-2xl font-black tracking-widest text-emerald-400 select-all">
+              DICCAO21
+            </code>
+            <button type="button" id="btn-copy-code"
+              class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs transition active:scale-95 cursor-pointer">
+              📋 Copiar Código
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Ao tocar no botão verde abaixo, seu código já vai preenchido automaticamente!
+          </p>
+        </div>
+
+        <!-- Botão Principal Jogando Direto para o App -->
+        <div class="space-y-2.5 pt-1">
+          <a id="btn-go-app" href="#"
+            class="btn-cta-glow block w-full py-4 px-6 rounded-2xl font-black text-base sm:text-lg bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 transition active:scale-95">
+            🚀 ENTRAR NO APLICATIVO AGORA →
+          </a>
+
+          <button type="button" id="btn-copy-app-link"
+            class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition cursor-pointer">
+            🔗 Copiar Link do App (para colar no Safari ou Chrome)
+          </button>
+        </div>
+      </section>
+
+      <!-- GUIA ESSENCIAL: QUAL NAVEGADOR USAR E COMO INSTALAR -->
+      <section class="rounded-3xl bg-slate-900/95 border border-slate-800 p-5 sm:p-7 space-y-4">
+        <div>
+          <span class="text-[10px] font-black uppercase tracking-widest text-indigo-400">Leia antes de instalar (leva 15s)</span>
+          <h2 class="text-lg sm:text-xl font-extrabold text-white mt-0.5">
+            📲 Qual navegador usar no seu celular?
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            O <b>Voz & Dicção Pro</b> é um Web App (PWA) que instala direto na sua tela inicial sem ocupar memória e grava sua voz no aparelho. Use o navegador certo para tudo funcionar 100%:
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <!-- Card iPhone / iPad -->
+          <div id="guide-card-ios" class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-extrabold text-white">🍎 No iPhone / iPad</span>
+              <span id="badge-ios" class="hidden text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">Seu aparelho</span>
+            </div>
+            <p class="text-xs font-bold text-indigo-300">Use obrigatoriamente o SAFARI</p>
+            <ol class="text-xs text-slate-300 space-y-1.5 leading-relaxed list-decimal list-inside">
+              <li>Abra o link do app pelo navegador <b>Safari</b>.</li>
+              <li>Toque no ícone <b>Compartilhar</b> (quadradinho com seta pra cima <code class="bg-slate-800 px-1 rounded">⬆️</code> na barra inferior).</li>
+              <li>Role o menu e toque em <b>"Adicionar à Tela de Início"</b>.</li>
+            </ol>
+          </div>
+
+          <!-- Card Android -->
+          <div id="guide-card-android" class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-extrabold text-white">🤖 No Android</span>
+              <span id="badge-android" class="hidden text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">Seu aparelho</span>
+            </div>
+            <p class="text-xs font-bold text-emerald-300">Use o GOOGLE CHROME</p>
+            <ol class="text-xs text-slate-300 space-y-1.5 leading-relaxed list-decimal list-inside">
+              <li>Abra o link do app pelo <b>Google Chrome</b>.</li>
+              <li>Toque no botão <b>"Instalar aplicativo"</b> dentro do próprio app.</li>
+              <li>Ou toque nos <b>3 pontinhos (⋮)</b> no canto superior → <b>"Instalar aplicativo"</b>.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-indigo-950/40 border border-indigo-500/25 p-3.5 text-xs text-slate-300 leading-relaxed">
+          🎙️ <b class="text-white">Dica importante sobre o Microfone:</b> Na sua primeira gravação do Dia 1, o navegador vai perguntar <i>"Permitir que o site use o microfone?"</i> — toque em <b class="text-emerald-300">Permitir</b> para comparar seu Antes x Depois!
+        </div>
+      </section>
+
+      <!-- GUARDAR COMPROVANTE / ACESSO NO WHATSAPP OU ARQUIVO -->
+      <section class="rounded-3xl bg-slate-900/80 border border-slate-800 p-5 space-y-3 text-center">
+        <h3 class="text-sm font-extrabold text-white">💾 Guarde seu acesso para nunca perder</h3>
+        <p class="text-xs text-slate-400">
+          Envie uma cópia do link + código para o seu próprio WhatsApp ou baixe um cartão de acesso no celular:
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <a id="btn-save-whatsapp" href="#" target="_blank" rel="noopener"
+            class="py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs transition flex items-center justify-center gap-1.5">
+            <span>💬</span>
+            <span>Salvar no meu WhatsApp</span>
+          </a>
+          <button type="button" id="btn-download-txt"
+            class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-extrabold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <span>📥</span>
+            <span>Baixar Cartão de Acesso</span>
+          </button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="./js/config.js?v=2"></script>
+  <script src="./js/acesso.js?v=3"></script>
+</body>
+</html>

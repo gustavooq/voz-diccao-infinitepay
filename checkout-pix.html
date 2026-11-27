@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Pagamento PIX • Voz & Dicção Pro</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#020617">
+
+  <link rel="icon" type="image/png" href="./assets/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/style.css?v=2">
+  <link rel="stylesheet" href="./css/custom.css?v=2">
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-slate-950 flex flex-col">
+
+  <!-- Barra Superior Enxuta -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-lg mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <a href="./index.html#oferta" class="text-xs font-bold text-slate-400 hover:text-white flex items-center gap-1.5 transition">
+        <span>←</span>
+        <span>Voltar</span>
+      </a>
+      <div class="flex items-center gap-1.5 text-xs font-extrabold text-emerald-400">
+        <span>🔒</span>
+        <span>Pagamento Seguro PIX</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 hero-glow py-6 sm:py-10 px-4">
+    <div class="max-w-lg mx-auto space-y-4">
+
+      <!-- Resumo do Produto + Comprador -->
+      <section class="rounded-3xl bg-slate-900/95 border border-slate-800 p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-3 pb-3.5 border-b border-slate-800">
+          <div class="flex items-center gap-3 min-w-0">
+            <img src="./assets/icons/icon-192.png" alt="Voz & Dicção Pro" class="w-11 h-11 rounded-2xl shadow-md shadow-indigo-500/20 shrink-0">
+            <div class="min-w-0">
+              <h1 class="text-sm sm:text-base font-extrabold text-white truncate">Voz & Dicção Pro</h1>
+              <p class="text-[11px] text-indigo-300 font-semibold">Acesso Vitalício + 2 Bônus Inclusos</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="block text-[10px] text-slate-500 line-through" data-cfg="precoOriginal">R$ 97,00</span>
+            <span class="text-lg sm:text-xl font-black text-emerald-400">R$ <span data-cfg="precoPorInteiro">27</span><span data-cfg="precoPorCentavos">,00</span></span>
+          </div>
+        </div>
+
+        <div class="pt-3 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0 text-slate-300">
+            <span class="text-slate-500">Aluno(a):</span>
+            <strong id="summary-name" class="text-white ml-1">Carregando...</strong>
+            <span id="summary-email" class="block text-[11px] text-slate-400 truncate"></span>
+          </div>
+          <a href="./index.html?editarDados=1" class="shrink-0 text-[11px] font-bold text-indigo-400 hover:text-indigo-300 underline">
+            Editar dados
+          </a>
+        </div>
+      </section>
+
+      <!-- Card Principal: Gerar PIX / Exibir PIX -->
+      <section class="offer-glow rounded-3xl border-2 border-indigo-500/40 p-5 sm:p-7 shadow-2xl">
+
+        <!-- Alerta de Erro (se houver) -->
+        <div id="pix-error-box" class="hidden mb-4 rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3.5 text-xs font-semibold text-rose-200"></div>
+
+        <!-- ETAPA A: ANTES DE CLICAR EM GERAR PIX -->
+        <div id="step-generate" class="text-center space-y-5 py-2">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-2xl">
+            💠
+          </div>
+
+          <div>
+            <span class="inline-block text-[10px] font-black uppercase tracking-wider text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full mb-2">
+              💳 Passo 3 de 3 • Pagamento PIX
+            </span>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">
+              Pronto para gerar seu PIX
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed max-w-sm mx-auto">
+              Toque no botão abaixo para gerar seu <b>código PIX Copia e Cola</b> e QR Code. Assim que pagar, esta tela libera seu aplicativo automaticamente!
+            </p>
+          </div>
+
+          <button type="button" id="btn-gerar-pix"
+            class="btn-cta-glow w-full py-4 px-6 rounded-2xl font-black text-base sm:text-lg bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
+            <span>GERAR PIX AGORA</span>
+            <span>→</span>
+          </button>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-400">
+            <span>⚡ Aprovação em segundos</span>
+            <span>•</span>
+            <span>🛡️ <span data-cfg="diasGarantia">7</span> dias de garantia</span>
+          </div>
+        </div>
+
+        <!-- ETAPA B: CARREGANDO / GERANDO -->
+        <div id="step-loading" class="hidden py-10 text-center space-y-3">
+          <div class="w-11 h-11 mx-auto rounded-full border-4 border-slate-700 border-t-emerald-400 animate-spin"></div>
+          <p class="text-sm font-extrabold text-white">Gerando seu código PIX seguro...</p>
+          <p class="text-xs text-slate-400">Conectando com AbacatePay, só um instante.</p>
+        </div>
+
+        <!-- ETAPA C: PIX GERADO (QR CODE + COPIA E COLA + VALIDADE) -->
+        <div id="step-active-pix" class="hidden space-y-5 animate-tab">
+
+          <!-- Cronômetro de Validade do Código -->
+          <div id="timer-card" class="rounded-2xl bg-slate-900/95 border border-slate-800 p-3.5">
+            <div class="flex items-center justify-between gap-2 text-xs mb-2">
+              <span class="font-bold text-slate-300 flex items-center gap-1.5">
+                <span>⏱️</span>
+                <span>Tempo de validade do código:</span>
+              </span>
+              <span id="pix-countdown" class="font-black text-sm tabular-nums text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-lg">
+                10:00
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div id="pix-timer-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500 rounded-full" style="width: 100%;"></div>
+            </div>
+          </div>
+
+          <!-- Código Copia e Cola (Destaque Principal Mobile-First) -->
+          <div class="space-y-2.5">
+            <label for="pix-brcode-input" class="block text-xs font-extrabold text-white uppercase tracking-wider text-center">
+              1. Copie o código PIX abaixo (Copia e Cola)
+            </label>
+
+            <div class="relative">
+              <input id="pix-brcode-input" type="text" readonly
+                value=""
+                class="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-slate-300 select-all focus:outline-none">
+            </div>
+
+            <button type="button" id="btn-copy-pix"
+              class="btn-cta-glow w-full py-4 px-5 rounded-2xl font-black text-sm sm:text-base bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
+              <span id="copy-pix-icon">📋</span>
+              <span id="copy-pix-label">COPIAR CÓDIGO PIX</span>
+            </button>
+
+            <p id="copy-feedback" class="hidden text-xs font-bold text-emerald-300 text-center bg-emerald-500/10 border border-emerald-500/30 rounded-xl py-2 px-3">
+              ✓ Código copiado! Agora abra o aplicativo do seu banco → área PIX → "Pix Copia e Cola".
+            </p>
+          </div>
+
+          <!-- QR Code (para quem está no computador ou outro aparelho) -->
+          <div class="pt-2 border-t border-slate-800/80 text-center space-y-2.5">
+            <p class="text-xs font-semibold text-slate-400">
+              Ou escaneie o QR Code com a câmera do app do seu banco:
+            </p>
+            <div class="inline-block p-3 bg-white rounded-2xl shadow-lg">
+              <img id="pix-qrcode-img" src="" alt="QR Code PIX" class="w-44 h-44 sm:w-48 sm:h-48 object-contain mx-auto">
+            </div>
+          </div>
+
+          <!-- Indicador Ao Vivo de Confirmação -->
+          <div class="rounded-2xl bg-indigo-950/50 border border-indigo-500/30 p-3.5 text-center space-y-2">
+            <div class="flex items-center justify-center gap-2 text-xs font-extrabold text-indigo-200">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+              <span id="live-status-text">Aguardando confirmação do pagamento...</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-snug">
+              Não precisa enviar comprovante! Assim que o pagamento for concluído, você será levado automaticamente para o seu aplicativo.
+            </p>
+            <button type="button" id="btn-check-manual" class="text-[11px] font-bold text-indigo-300 hover:text-white underline pt-0.5 cursor-pointer">
+              Já paguei no banco • Verificar agora
+            </button>
+          </div>
+
+          <!-- Caixa Exclusiva de Ambiente de Teste (só aparece em abc_dev_ ou localhost) -->
+          <div id="dev-sandbox-box" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/40 p-3.5 text-center space-y-2">
+            <p id="dev-sandbox-badge" class="text-[11px] font-extrabold text-amber-300 uppercase tracking-wider">
+              🧪 Modo de Teste Ativo
+            </p>
+            <p class="text-[11px] text-slate-300">
+              Use o botão abaixo para simular a confirmação do PIX e testar a tela pós-compra:
+            </p>
+            <button type="button" id="btn-simulate-paid"
+              class="w-full py-2.5 px-4 rounded-xl font-extrabold text-xs bg-amber-400 hover:bg-amber-300 text-slate-950 transition active:scale-95 cursor-pointer">
+              ⚡ Simular Pagamento PIX Aprovado
+            </button>
+          </div>
+
+        </div>
+
+        <!-- ETAPA D: PIX EXPIRADO -->
+        <div id="step-expired" class="hidden text-center space-y-4 py-4">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-2xl">
+            ⌛
+          </div>
+          <div>
+            <h3 class="text-lg font-extrabold text-white">Este código PIX expirou</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              O tempo de validade terminou. Gere um novo código PIX com 1 toque abaixo:
+            </p>
+          </div>
+          <button type="button" id="btn-regenerar-pix"
+            class="w-full py-3.5 px-6 rounded-2xl font-black text-sm bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg transition active:scale-95 cursor-pointer">
+            🔄 Gerar Novo Código PIX
+          </button>
+        </div>
+
+      </section>
+
+      <!-- Passo a passo rápido -->
+      <section class="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-4 text-xs text-slate-400 space-y-1.5">
+        <p class="font-bold text-slate-200">Como pagar com PIX Copia e Cola em 15 segundos:</p>
+        <p>1. Toque em <b class="text-emerald-400">Copiar Código PIX</b>.</p>
+        <p>2. Abra o aplicativo do seu banco, vá em <b class="text-slate-200">PIX</b> → <b class="text-slate-200">Pix Copia e Cola</b> e cole o código.</p>
+        <p>3. Confirme o pagamento e volte para esta aba — seu acesso abre sozinho!</p>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="./js/config.js?v=2"></script>
+  <script src="./js/pix-checkout.js?v=2"></script>
+</body>
+</html>
