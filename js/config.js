@@ -29,7 +29,7 @@ window.VENDAS_CONFIG = {
 
   // 🛡️ Garantia e Suporte
   diasGarantia: 7,
-  emailSuporte: "suporte@seudominio.com.br",
+  emailSuporte: "vozediccaopro@gmail.com",
   whatsappSuporte: "", // Ex: "https://wa.me/5511999999999" (deixe vazio para ocultar botão flutuante de WhatsApp)
 
   // 🎯 Repassar parâmetros UTM automaticamente
