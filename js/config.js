@@ -24,8 +24,12 @@ window.VENDAS_CONFIG = {
   precoOriginal: "R$ 97,00",
   precoPorInteiro: "27",
   precoPorCentavos: ",00",
+  precoValorNumerico: 27.0,
   precoParcelado: "PIX (na hora) ou Cartão de Crédito • Liberação imediata",
   economiaTexto: "Você economiza R$ 70,00 hoje (72% OFF)",
+
+  // 📊 Meta Pixel (Facebook & Instagram)
+  metaPixelId: "3356520384546134",
 
   // 🛡️ Garantia e Suporte
   diasGarantia: 7,

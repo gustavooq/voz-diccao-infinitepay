@@ -242,6 +242,7 @@
       setModalStep(1);
       modal.classList.remove('hidden');
       document.body.classList.add('overflow-hidden');
+      if (window.MetaPixel) window.MetaPixel.trackInitiateCheckout();
       setTimeout(() => {
         if (!nameInput.value) nameInput.focus();
       }, 80);
@@ -302,6 +303,7 @@
 
       localStorage.setItem(LEAD_STORAGE_KEY, JSON.stringify(leadData));
       currentLeadData = leadData;
+      if (window.MetaPixel) window.MetaPixel.trackLead();
 
       if (step2LeadName) {
         step2LeadName.textContent = name.split(' ')[0];
@@ -337,6 +339,7 @@
 
       if (submitBtn) submitBtn.disabled = true;
       if (submitLabel) submitLabel.textContent = 'Abrindo checkout seguro...';
+      if (window.MetaPixel) window.MetaPixel.trackAddPaymentInfo(selectedPayMethod);
 
       fetch('./api/criar-checkout', {
         method: 'POST',
@@ -535,5 +538,6 @@
     setupLeadModal();
     checkAlreadyPaidBanner();
     setupStickyMobileBar();
+    if (window.MetaPixel) window.MetaPixel.trackViewContent();
   });
 })();

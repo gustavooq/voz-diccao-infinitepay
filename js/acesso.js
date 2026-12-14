@@ -170,6 +170,11 @@
       return;
     }
 
+    // Dispara evento Purchase no Meta Pixel uma única vez por pedido
+    if (window.MetaPixel) {
+      window.MetaPixel.trackPurchaseOnce(receipt.chargeId || receipt.paidAt);
+    }
+
     const fullName = (receipt.customer && receipt.customer.name) || 'Aluno(a)';
     const firstName = fullName.trim().split(/\s+/)[0] || 'Aluno(a)';
     const code = receipt.accessCode;
