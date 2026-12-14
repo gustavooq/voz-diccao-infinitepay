@@ -305,6 +305,21 @@
       currentLeadData = leadData;
       if (window.MetaPixel) window.MetaPixel.trackLead();
 
+      // Salva o lead em segundo plano na Planilha Google Sheets para recuperação de carrinho
+      try {
+        fetch('./api/registrar-lead', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({
+            name: leadData.name,
+            email: leadData.email,
+            cellphone: leadData.cellphone,
+            utms: leadData.utms
+          })
+        }).catch(() => {});
+      } catch (_) {}
+
       if (step2LeadName) {
         step2LeadName.textContent = name.split(' ')[0];
       }
@@ -349,7 +364,8 @@
           email: currentLeadData.email,
           cellphone: currentLeadData.cellphone,
           taxId: currentLeadData.taxId,
-          method: selectedPayMethod
+          method: selectedPayMethod,
+          utms: currentLeadData.utms || ''
         })
       })
         .then(async resp => {

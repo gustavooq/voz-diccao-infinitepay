@@ -12,6 +12,7 @@ const {
   parseJsonBody,
   generateOrderNsu
 } = require('./_infinitepay');
+const { formatWhatsappRecoveryLink, sendToGoogleSheets } = require('./_sheets');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -56,6 +57,19 @@ module.exports = async function handler(req, res) {
       method,
       cfg.originUrl
     );
+
+    // Atualiza o lead na planilha com o pedido gerado (sem bloquear o redirecionamento se falhar)
+    await sendToGoogleSheets({
+      action: 'upsert_lead',
+      name,
+      email,
+      cellphone,
+      status: 'AGUARDANDO PAGAMENTO',
+      method: method === 'card' ? 'Cartão' : 'PIX',
+      orderNsu,
+      whatsappLink: formatWhatsappRecoveryLink(name, cellphone),
+      utms: String(body.utms || '').trim()
+    }).catch(() => null);
 
     return res.status(200).json({
       ok: true,

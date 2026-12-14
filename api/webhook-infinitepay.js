@@ -6,6 +6,7 @@
  */
 
 const { getEnvConfig, checkInfinitePayPayment, parseJsonBody } = require('./_infinitepay');
+const { sendToGoogleSheets } = require('./_sheets');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -61,11 +62,24 @@ module.exports = async function handler(req, res) {
 
     const customerObj = payload.customer || {};
     const customerName = String(q.name || customerObj.name || 'Novo Aluno(a)').trim();
+    const customerEmail = String(q.email || customerObj.email || '').trim().toLowerCase();
 
     const title = `Venda Aprovada! ${valorFormatado}`;
     const message = `Voz & Dicção Pro • ${customerName} pagou via ${metodo} (InfinitePay)!`;
 
     const tasks = [];
+
+    // 0) Marca o lead como PAGO na Planilha Google Sheets
+    tasks.push(
+      sendToGoogleSheets({
+        action: 'mark_paid',
+        name: customerName,
+        email: customerEmail,
+        orderNsu,
+        method: metodo,
+        status: `PAGO ✅ (${valorFormatado})`
+      }).catch(() => null)
+    );
 
     // 1) App ntfy (Android & iPhone)
     const ntfyTopic = (process.env.NTFY_TOPIC || '').trim();
