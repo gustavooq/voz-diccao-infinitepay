@@ -103,8 +103,11 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    // upsert_lead (Passo 1 ou Passo 2)
-    var linkFormula = whatsappLink ? '=HYPERLINK("' + whatsappLink + '", "💬 Chamar no WhatsApp")' : '';
+    // upsert_lead (Passo 1 ou Passo 2) — usa RichTextValue (link clicável que nunca dá #ERROR! em PT-BR ou EN)
+    var richLink = whatsappLink
+      ? SpreadsheetApp.newRichTextValue().setText('💬 Chamar no WhatsApp').setLinkUrl(whatsappLink).build()
+      : null;
+
     if (rowIndex > 0) {
       var currentStatus = String(sheet.getRange(rowIndex, 5).getValue() || '');
       if (currentStatus.indexOf('PAGO') === -1) {
@@ -115,14 +118,14 @@ function doPost(e) {
         sheet.getRange(rowIndex, 5).setValue(status).setBackground('#fef9c3').setFontColor('#854d0e');
         if (method) sheet.getRange(rowIndex, 6).setValue(method);
         if (orderNsu) sheet.getRange(rowIndex, 7).setValue(orderNsu);
-        if (linkFormula) sheet.getRange(rowIndex, 8).setFormula(linkFormula);
+        if (richLink) sheet.getRange(rowIndex, 8).setRichTextValue(richLink);
         if (utms) sheet.getRange(rowIndex, 9).setValue(utms);
       }
     } else {
       sheet.appendRow([nowBr, name, email, cellphone, status, method, orderNsu, '', utms]);
       var r = sheet.getLastRow();
       sheet.getRange(r, 5).setBackground('#fef9c3').setFontColor('#854d0e');
-      if (linkFormula) sheet.getRange(r, 8).setFormula(linkFormula);
+      if (richLink) sheet.getRange(r, 8).setRichTextValue(richLink);
     }
 
     return ContentService.createTextOutput(JSON.stringify({ ok: true, action: 'upsert_lead' }))
